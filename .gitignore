@@ -1,0 +1,15 @@
+# Dependencies and builds
+node_modules/
+.next/
+out/
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.tsbuildinfo
+next-env.d.ts
+# Local tools
+.claude/
+.DS_Store
+.idea/
+.vscode/
