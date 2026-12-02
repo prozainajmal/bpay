@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'store.dart';
@@ -183,6 +185,144 @@ class _RippleState extends State<Ripple> with SingleTickerProviderStateMixin {
           child: widget.child,
         ),
       );
+}
+
+enum ScanState { ready, busy, success, failed }
+
+/// The thumb sensor on the payment screen: two crisp concentric rings that breathe,
+/// ripples that pulse outward while it is ready, a glowing deep-green core that turns
+/// solid green with a check on success, and a red outer ring plus a shake on failure.
+class ThumbScanner extends StatefulWidget {
+  final ScanState state;
+  final double size;
+  const ThumbScanner({super.key, required this.state, this.size = 260});
+  @override
+  State<ThumbScanner> createState() => _ThumbScannerState();
+}
+
+class _ThumbScannerState extends State<ThumbScanner> with TickerProviderStateMixin {
+  late final AnimationController pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
+  late final AnimationController shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 520));
+
+  bool get _pulsing => widget.state == ScanState.ready || widget.state == ScanState.busy;
+
+  void _syncPulse() {
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (_pulsing && !still) {
+      if (!pulse.isAnimating) pulse.repeat();
+    } else {
+      pulse.stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPulse();
+  }
+
+  @override
+  void didUpdateWidget(ThumbScanner old) {
+    super.didUpdateWidget(old);
+    if (widget.state == ScanState.failed && old.state != ScanState.failed) shake.forward(from: 0);
+    _syncPulse();
+  }
+
+  @override
+  void dispose() {
+    pulse.dispose();
+    shake.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final s = widget.size;
+    final core = s * .54;
+    final inner = s * .77;
+    final done = widget.state == ScanState.success;
+    final failed = widget.state == ScanState.failed;
+    final tone = done ? p.ok : p.deep;
+    const fade = Duration(milliseconds: 320);
+
+    return AnimatedBuilder(
+      animation: Listenable.merge([pulse, shake]),
+      builder: (_, _) {
+        // Gentle breathing of the rings, plus a damped horizontal shake on failure.
+        final breathe = 1 + .02 * math.sin(pulse.value * 2 * math.pi);
+        final dx = math.sin(shake.value * math.pi * 6) * 9 * (1 - shake.value);
+        return Transform.translate(
+          offset: Offset(dx, 0),
+          child: SizedBox(
+            width: s,
+            height: s,
+            child: Stack(alignment: Alignment.center, children: [
+              // Ripples travel from the core out past the outer ring and fade.
+              for (final off in [0.0, .5])
+                Builder(builder: (_) {
+                  final v = (pulse.value + off) % 1;
+                  final d = core + (s - core) * Curves.easeOut.transform(v);
+                  return Container(
+                    width: d,
+                    height: d,
+                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: tone.withValues(alpha: _pulsing ? (1 - v) * .55 : 0), width: 2)),
+                  );
+                }),
+              // Outer ring: sharp, clearly visible, turns soft red when a scan fails.
+              Transform.scale(
+                scale: breathe,
+                child: AnimatedContainer(
+                  duration: fade,
+                  width: s * .97,
+                  height: s * .97,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: failed ? p.ers : tone.withValues(alpha: .04),
+                    border: Border.all(color: failed ? p.er : tone.withValues(alpha: .5), width: failed ? 3 : 2),
+                  ),
+                ),
+              ),
+              // Inner ring.
+              Transform.scale(
+                scale: 1 + (breathe - 1) * .6,
+                child: AnimatedContainer(
+                  duration: fade,
+                  width: inner,
+                  height: inner,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: tone.withValues(alpha: .07), border: Border.all(color: tone.withValues(alpha: .75), width: 2)),
+                ),
+              ),
+              // Core: the tactile sensor button with a soft green glow.
+              AnimatedContainer(
+                duration: fade,
+                curve: Curves.easeOut,
+                width: core,
+                height: core,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: done ? p.ok : p.prs,
+                  border: Border.all(color: tone, width: 3),
+                  boxShadow: [
+                    BoxShadow(color: tone.withValues(alpha: .38), blurRadius: 30, spreadRadius: 2),
+                    BoxShadow(color: Colors.black.withValues(alpha: .10), blurRadius: 8, offset: const Offset(0, 4)),
+                  ],
+                ),
+                child: AnimatedSwitcher(
+                  duration: fade,
+                  transitionBuilder: (c, a) => ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: c)),
+                  child: done
+                      ? Icon(Icons.check_rounded, key: const ValueKey('ok'), size: core * .56, color: Colors.white)
+                      : Icon(Icons.fingerprint, key: const ValueKey('fp'), size: core * .6, color: p.deep),
+                ),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
 }
 
 // ---------- Keypad and code entry ----------

@@ -41,7 +41,7 @@ Shop PIN `0000` (refunds, settings, unlock, clearing data). Customer BPay PIN `1
 Customers are found by mobile number: Ahmed `0300 1234567`, Fatima `0321 4567890`, Usman `0333 9876543`,
 Ayesha `0345 1122334` (not registered), Bilal `0301 5566778` (frozen).
 
-- **Sale:** type the amount, enter the customer's mobile number, then tap the fingerprint sensor (on a phone or browser the tap stands in for the thumb). **Long-press** the sensor to use the duress finger (only Fatima has one): it looks approved but the money is held. Up to Rs 5,000 is thumb only, Rs 5,001 to 25,000 asks the customer's PIN, anything above is refused. Frozen, not registered, over-limit and low-balance customers are declined.
+- **Sale:** type the amount, then tap the fingerprint sensor (on a phone or browser the tap stands in for the thumb). The thumb identifies the customer, so no mobile number is needed: a tap matches Ahmed. **Long-press** the sensor to use the duress finger (Fatima's): it looks approved but the money is held. **Double-tap** simulates a thumb that isn't recognised. Up to Rs 5,000 is thumb only, Rs 5,001 to 25,000 asks the customer's PIN, anything above is refused. Frozen, not registered, over-limit and low-balance customers are declined.
 - **Cash:** agent withdrawals and deposits, with a cash-drawer count and commission.
 - **History:** search, receipt, reprint, refund (needs the shop PIN).
 - **Today:** sales by hour and tonight's settlement (sales − 1% fee + commission ± cash).

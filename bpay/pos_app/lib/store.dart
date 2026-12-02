@@ -280,6 +280,14 @@ class PosStore extends ChangeNotifier {
     final last = d.substring(d.length - 10);
     return customers.where((c) => c.phone.replaceAll(RegExp(r'\D'), '').endsWith(last)).firstOrNull;
   }
+  /// The sensor identifies the customer from the thumb alone (1:N match with NADRA).
+  /// Demo stand-in: a normal touch matches the default test customer; [duress] matches
+  /// the customer who has a duress finger registered.
+  Customer? identifyThumb({bool duress = false}) {
+    if (duress) return customers.where((c) => c.duressFinger.isNotEmpty).firstOrNull;
+    return customerById('C-100231') ?? customers.where((c) => c.thumb == 'Active').firstOrNull;
+  }
+
   Sale? saleByRef(String ref) => sales.where((s) => s.ref == ref).firstOrNull;
 
   String _ref() {

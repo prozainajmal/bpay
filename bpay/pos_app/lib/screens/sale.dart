@@ -101,8 +101,9 @@ class _SaleTabState extends State<SaleTab> {
   }
 }
 
-/// Customer gives their mobile number, then places their thumb on the sensor.
-/// The sensor matches the thumb against that BPay account (1:1 check with NADRA).
+/// The customer places their thumb on the sensor. The sensor identifies their BPay
+/// account from the thumb alone (1:N match with NADRA), so no mobile number is needed.
+/// Demo stand-ins: tap = thumb, long-press = duress finger, double-tap = thumb not recognised.
 class ScanScreen extends StatefulWidget {
   final int amount;
   const ScanScreen({super.key, required this.amount});
@@ -111,24 +112,20 @@ class ScanScreen extends StatefulWidget {
 }
 
 class _ScanScreenState extends State<ScanScreen> {
-  final phone = TextEditingController();
-  bool scanning = false;
+  ScanState state = ScanState.ready;
   String step = '';
-  String? err;
+  int attempt = 0;
 
-  Customer? get found => Pos.read(context).customerByPhone(phone.text);
+  bool get _locked => state == ScanState.busy || state == ScanState.success;
 
   /// [duress] is true when the customer holds the sensor (their duress finger).
-  Future<void> _scan({bool duress = false}) async {
-    final c = found;
-    if (c == null) {
-      setState(() => err = phone.text.replaceAll(RegExp(r'\D'), '').length < 10 ? 'Enter the customer\'s mobile number first' : 'No BPay account with this number');
-      return;
-    }
+  /// [unknown] simulates a thumb that no BPay account matches.
+  Future<void> _scan({bool duress = false, bool unknown = false}) async {
+    if (_locked) return;
     final s = Pos.read(context);
+    final run = ++attempt;
     setState(() {
-      err = null;
-      scanning = true;
+      state = ScanState.busy;
       step = 'Checking liveness…';
     });
     await Future.delayed(const Duration(milliseconds: 600));
@@ -136,6 +133,22 @@ class _ScanScreenState extends State<ScanScreen> {
     setState(() => step = 'Matching with NADRA…');
     await Future.delayed(const Duration(milliseconds: 800));
     if (!mounted) return;
+
+    final c = unknown ? null : s.identifyThumb(duress: duress);
+    if (c == null) {
+      setState(() => state = ScanState.failed);
+      await Future.delayed(const Duration(milliseconds: 2200));
+      if (mounted && run == attempt && state == ScanState.failed) setState(() => state = ScanState.ready);
+      return;
+    }
+
+    setState(() {
+      state = ScanState.success;
+      step = 'Thumb matched · ${c.name.split(' ').first} ${c.name.split(' ').last[0]}.';
+    });
+    await Future.delayed(const Duration(milliseconds: 750));
+    if (!mounted) return;
+
     String? pin;
     if (s.precheck(c, widget.amount) == null && widget.amount > thumbOnlyMax) {
       setState(() => step = 'Waiting for customer PIN…');
@@ -150,43 +163,79 @@ class _ScanScreenState extends State<ScanScreen> {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    final c = Pos.of(context).customerByPhone(phone.text);
+    final failed = state == ScanState.failed;
+    final prompt = switch (state) {
+      ScanState.ready => 'Customer places thumb on the sensor',
+      ScanState.failed => 'Thumb not recognised. Try again.',
+      _ => step,
+    };
     return Scaffold(
-      appBar: AppBar(title: Text('Charge ${rs(widget.amount)}')),
+      appBar: AppBar(
+        toolbarHeight: 64,
+        leadingWidth: 64,
+        titleSpacing: 0,
+        centerTitle: false,
+        leading: Center(child: IconButton(icon: const Icon(Icons.arrow_back_rounded), tooltip: 'Back', onPressed: _locked ? null : () => Navigator.maybePop(context))),
+        title: Text('Charge ${rs(widget.amount)}'),
+        actions: const [SizedBox(width: 24)],
+      ),
       body: SafeArea(
-        child: ListView(padding: const EdgeInsets.all(20), children: [
-          TextField(
-            controller: phone,
-            enabled: !scanning,
-            keyboardType: TextInputType.phone,
-            autofocus: true,
-            onChanged: (_) => setState(() => err = null),
-            decoration: InputDecoration(labelText: 'Customer mobile number', hintText: '0300 1234567', prefixIcon: const Icon(Icons.phone_outlined), errorText: err),
-          ),
-          if (c != null) ...[
-            gap8,
-            Row(children: [Icon(Icons.verified_user_outlined, size: 18, color: p.ok), const SizedBox(width: 6), Text('BPay account: ${c.name.split(' ').first} ${c.name.split(' ').last[0]}.', style: TextStyle(color: p.ok, fontWeight: FontWeight.w700))]),
-          ],
-          gap24,
-          Center(
-            child: GestureDetector(
-              onTap: scanning ? null : () => _scan(),
-              onLongPress: scanning ? null : () => _scan(duress: true),
-              child: Ripple(
-                size: 190,
-                color: p.pr,
-                child: Container(width: 136, height: 136, decoration: BoxDecoration(color: p.prs, shape: BoxShape.circle, border: Border.all(color: p.pr, width: 2)), child: Icon(Icons.fingerprint, size: 80, color: p.pr)),
-              ),
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: box.maxWidth - 48, minHeight: (box.maxHeight - 40).clamp(0, double.infinity)),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                // The amount, clearly confirmed before the customer touches the sensor.
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: p.sf,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: p.ln),
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .05), blurRadius: 16, offset: const Offset(0, 6))],
+                  ),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text('Amount to pay', style: TextStyle(color: p.mu, fontSize: 13, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Amount(rs(widget.amount), size: 34),
+                    if (widget.amount > thumbOnlyMax) ...[
+                      const SizedBox(height: 4),
+                      Text('Thumb + customer PIN', style: TextStyle(color: p.wa, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    ],
+                  ]),
+                ),
+                const SizedBox(height: 36),
+                Semantics(
+                  button: true,
+                  label: 'Fingerprint sensor',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _locked ? null : () => _scan(),
+                    onDoubleTap: _locked ? null : () => _scan(unknown: true),
+                    onLongPress: _locked ? null : () => _scan(duress: true),
+                    child: ThumbScanner(state: state),
+                  ),
+                ),
+                const SizedBox(height: 32),
+                SizedBox(
+                  width: 280,
+                  height: 56,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: Text(
+                      prompt,
+                      key: ValueKey(prompt),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.25, color: failed ? p.er : p.tx),
+                    ),
+                  ),
+                ),
+              ]),
             ),
           ),
-          gap16,
-          Center(child: Text(scanning ? step : 'Customer places thumb on the sensor', textAlign: TextAlign.center, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
-          gap8,
-          Center(
-            child: Text(widget.amount > thumbOnlyMax ? 'Above Rs 5,000 the customer also enters their BPay PIN.' : 'Up to Rs 5,000, the thumb is enough.',
-                textAlign: TextAlign.center, style: TextStyle(color: p.mu)),
-          ),
-        ]),
+        ),
       ),
     );
   }

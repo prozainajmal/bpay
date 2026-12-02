@@ -8,6 +8,8 @@ class BP {
   static const primaryInk = Color(0xFF064A40);
   static const primarySoft = Color(0xFFE2F1EC);
   static const primarySoftDark = Color(0xFF16332C);
+  static const scanner = Color(0xFF05584A); // richer, deeper green for the thumb sensor
+  static const scannerDark = Color(0xFF3CCBAA);
   static const accent = Color(0xFFC8F25C);
   static const accentInk = Color(0xFF1F2A05);
   static const balanceCard = Color(0xFF0A5A4D);
@@ -43,6 +45,7 @@ class Pal {
   Color get pr => dark ? BP.primaryDark : BP.primary;
   Color get onPr => dark ? const Color(0xFF04201A) : Colors.white;
   Color get prs => dark ? BP.primarySoftDark : BP.primarySoft;
+  Color get deep => dark ? BP.scannerDark : BP.scanner;
   Color get prt => dark ? const Color(0xFF9FE6D5) : BP.primaryInk;
   Color get ok => dark ? const Color(0xFF4CC98A) : BP.success;
   Color get oks => dark ? const Color(0xFF153225) : const Color(0xFFE3F4EA);
